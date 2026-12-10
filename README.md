@@ -2,18 +2,44 @@
 
 Browser-based music production environment with reactive 3D visuals, AI-powered audio generation, and LoRA fine-tuning.
 
+## What We Cannot Say
+
+- `certifies_zero_unknowns: false`.
+- **No automated verification or benchmarks in this repository:** This repository contains 10 root files (`index.html`, `synth.js`, `visualizer.js`, `api.js`, `samples.js`, `server.py`, `start_llm.sh`, `.env.example`, `.gitignore`, `README.md`) and includes no test suite, CI workflow, browser-compatibility matrix, or audio/GPU benchmark logs. Runtime behavior across browsers, Web Audio implementations, and GPU configurations is not verified here.
+- **External backends and upstream contracts are out of scope:** ACE-Step 1.5 audio synthesis, all 6 ACE-Step task pipelines, LoRA preprocessing/training, PEFT adapter unloading semantics, vLLM tag inference, and Google Gemini image generation (`gemini-3-pro-image-preview` in `api.js`) execute in external services not vendored or version-pinned in this repository. This repository does not verify upstream API compatibility, bit-for-bit base-model weight preservation after LoRA unload, or generated audio/tag quality.
+- **Unlogged resource and timing estimates:** Every VRAM figure (`~27 GB` to `~55-65 GB`), adapter size (`~5-20 MB`), tensor size (`~1-10 MB`), and training-time range below is an unlogged planning estimate rather than measured telemetry committed to this repository.
+- **Offline, portability, and network-exposure limits:** `index.html` imports Tone.js (`14.7.77`) and Three.js (`0.160.0`) from `cdn.jsdelivr.net`, so offline execution fails without a warm browser cache. `start_llm.sh` hardcodes a machine-specific local `VLLM_VENV` path (exiting status `1` if absent) and targets `huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated` with `--trust-remote-code` and `--gpu-memory-utilization 0.25`. `server.py` binds all interfaces (`('', PORT)`) with `Access-Control-Allow-Origin: *`, does not parse `.env`, and serves the working directory statically so `index.html` can fetch `.env` over HTTP for `GOOGLE_API_KEY`; running `server.py` on an untrusted network exposes local directory files including `.env`.
+- **Missing root license text:** `README.md` declares `MIT`, but no standalone `LICENSE` file is committed in the repository root.
+
+## What We Can Falsify
+
+| Falsifiable Statement | Binary Kill Condition | Status |
+|---|---|---|
+| `bash start_llm.sh` runs portably on a fresh host and serves stock `Qwen3-8B`. | `start_llm.sh` hardcodes a machine-specific `VLLM_VENV` directory or sets `MODEL` to a model other than stock `Qwen3-8B`. | **falsified** (`start_llm.sh` hardcodes a local `VLLM_VENV` path that exits `1` when missing and sets `MODEL="huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated"`). |
+| Copying `.env.example` to `.env` configures `ACE_STEP_URL` and `LLM_URL` for `server.py`. | `.env.example` omits `ACE_STEP_URL` or `server.py` fails to read `.env`. | **falsified** (`.env.example` omits `ACE_STEP_URL`; `server.py` reads `ACE_STEP_URL` and `LLM_URL` only via `os.environ.get`, while `index.html` fetches `.env` over HTTP only for `GOOGLE_API_KEY`). |
+| The repository root contains a standalone MIT `LICENSE` file matching `## License`. | No `LICENSE` or `LICENSE.md` file exists in the repository root tree. | **falsified** (no license file is present in the root tree). |
+| `server.py` proxies `GET`/`POST` on `/ace-api/*` and `/llm-api/*`, and `index.html` wires all 6 ACE-Step task types (`text2music`, `cover`, `repaint`, `lego`, `extract`, `complete`) and 10 `/ace-api/v1/lora/*` endpoints (`list`, `load`, `unload`, `toggle`, `scale`, `status`, `preprocess`, `train`, `train/status`, `train/stop`). | Any listed proxy route, `data-task` button value, or `/ace-api/v1/lora/*` call is absent from `server.py` or `index.html`. | **not yet falsified** (present in committed source; compatibility with live external ACE-Step/vLLM servers remains untested here). |
+| `synth.js` defines 14 scales, 12 root notes, 8 genre presets, 4 bridge types, and a `Filter → Distortion → Compressor → Limiter → Gain` master chain; `visualizer.js` creates 5 orbiting toroids, 3000 particles, and 4 color palettes. | Any listed count or Tone.js chain stage disagrees with `synth.js` or `visualizer.js`. | **not yet falsified** (present in committed source; live browser Web Audio and WebGL behavior remains untested here). |
+| End-to-end execution with ACE-Step 1.5, the tag LLM, LoRA training, and Gemini textures succeeds within the documented VRAM tiers and leaves base-model weights unchanged after LoRA unload. | Any end-to-end run fails against current upstream APIs, exceeds the listed VRAM tier, or shows non-zero weight/output drift after LoRA unload. | **untested** (no execution harness, GPU telemetry log, or adapter-unload equivalence check is committed in this repository). |
+
+## What We Cannot Falsify
+
+- **Creative, musical, and visual design choices:** Default psychedelic shader palettes, kaleidoscope post-processing, the 8 genre preset parameter mappings (`synth.js`), 4 Gemini texture presets (`index.html`), fallback tag vocabulary, and sequencer layout are aesthetic and UX choices rather than empirical claims.
+- **Repository architecture and boundary choices:** Using a zero-build static frontend with CDN-hosted Tone.js/Three.js, a stdlib-only Python proxy (`server.py`), browser IndexedDB storage, and external ACE-Step/vLLM/Gemini services is an engineering scope choice, not a falsifiable hypothesis.
+- **Licensing intent and open-questions footer:** Stating `MIT` intent in this README (pending a committed root `LICENSE` file) and linking open prior-art questions in the footer are normative human governance and publication choices with zero weight inside formal or empirical verdicts.
+
 ## Features
 
 ### Sequencer & Sound Engine
 - **8-Instrument Step Sequencer** — 16-step grid at 16th-note resolution with kick, bass, hi-hat, clap, acid, lead, perc, and stab tracks
 - **Multi-Bar Patterns** — 1-4 bar loops with per-bar editing and tab navigation
 - **Multi-Hit Steps** — Cycle through 1/2/3 hits per step for ratchets and drum rolls
-- **Per-Instrument States** — Normal, force (always plays), and mute modes per track
+- **Per-Instrument States** — Normal, force (bypasses intensity gating to trigger playback), and mute modes per track
 - **Pattern Styles** — Multiple algorithmic styles per instrument (kick: 3 styles, bass: 5, hat: 4, clap: 4, lead: 4, perc: 4, stab: 4)
 - **Musical Scales** — 14 scales (Major, Minor, Dorian, Phrygian, Lydian, Mixolydian, Harmonic Minor, Hungarian Minor, Locrian, Pentatonic Maj/Min, Blues, Whole Tone, Chromatic) and all 12 root notes
 - **8 Genre Presets** — House, Techno, Psytrance, D&B, Hip-Hop, Ambient, Rock, Pop — each configures BPM range, scale preferences, and per-instrument style pools
 - **Randomize** — One-click full pattern regeneration with new key, scale, and styles
-- **Genre Randomize** — Click a genre preset to generate genre-appropriate patterns with correct BPM, scales, and instrument styles
+- **Genre Randomize** — Click a genre preset to generate patterns using that preset's configured BPM range, scale pool, and instrument styles
 - **WAV Export** — Record the current loop/arrangement and download as 16-bit PCM WAV
 
 ### Sound Design
@@ -44,7 +70,7 @@ Browser-based music production environment with reactive 3D visuals, AI-powered 
 - **Reference Audio** — Optionally provide a style reference to influence any generation
 - **One-Click Cover** — COVER button in sequencer records the current loop and opens prompt preview in cover mode
 - **Prompt Preview** — Review and edit the full prompt before sending to ACE-Step; shows active task type and source info
-- **Generation Controls** — Duration, inference steps (4/8/16/32), guidance scale, seed, LM temperature
+- **Generation Controls** — Duration, inference steps (4-32 in steps of 4, e.g. 4/8/16/32), guidance scale, seed, LM temperature
 - **Prompt Engineering** — Auto-generates structure tags ([Intro], [Build], [Drop], [Breakdown], [Outro]) based on duration
 - **Key/Scale Sync** — Auto-passes current BPM, root note, and scale to the generation model as metadata
 - **Seed Control** — Fixed seed for reproducible A/B testing, or random (-1)
@@ -70,7 +96,7 @@ Browser-based music production environment with reactive 3D visuals, AI-powered 
 - **Map Browser** — List saved maps with timestamps, click to load, delete
 
 ### AI Textures (Google Gemini)
-- **Texture Generation** — Create psychedelic textures via Google Gemini image API
+- **Texture Generation** — Create psychedelic textures via Google Gemini image API (`gemini-3-pro-image-preview` in `api.js`)
 - **4 Presets** — Neon geometry, organic bioluminescent, fractal electric, cyberpunk circuitry
 - **Application Modes** — Apply to 3D tunnel background or geometry surfaces (triplanar mapping)
 - **Gallery** — Thumbnail grid of generated textures with click-to-apply, persistent in IndexedDB
@@ -80,7 +106,7 @@ Browser-based music production environment with reactive 3D visuals, AI-powered 
 - **Orbiting Toroids** — 5 ring shapes with dynamic audio-responsive scaling
 - **Particle System** — 3000 particles with frequency-band color modulation
 - **Tunnel Background** — Spherical tunnel with radial patterns and pulsing textures
-- **Post-Processing** — UnrealBloom, 6-sided kaleidoscope shader, chromatic aberration (spikes on kick)
+- **Post-Processing** — UnrealBloom, kaleidoscope shader (initialized at 6 sides; dynamically 4-10 sides with intensity), chromatic aberration (spikes on kick)
 - **4 Color Palettes** — Auto-cycling every 8 seconds with smooth interpolation
 - **Camera Controls** — Mouse-drag orbit, right-drag dolly zoom, auto-sway oscillation
 
@@ -99,7 +125,7 @@ Browser-based music production environment with reactive 3D visuals, AI-powered 
 python3 server.py 8080
 ```
 
-Open `http://localhost:8080` in your browser. The sequencer and 3D visuals work standalone.
+Open `http://localhost:8080` in your browser. The sequencer and 3D visuals run without ACE-Step, vLLM, or Gemini backends (note: `index.html` loads Tone.js and Three.js from `cdn.jsdelivr.net`, so initial load requires CDN access).
 
 ### With AI Audio Generation
 
@@ -124,7 +150,7 @@ Serve a local LLM via vLLM on port 8002 for dynamic tag cascade:
 bash start_llm.sh
 ```
 
-This serves an 8B parameter model (~17-20 GB VRAM). Without it, fallback hardcoded tags are shown.
+As committed, `start_llm.sh` targets an 8B parameter model (`huihui-ai/Huihui-Qwen3-VL-8B-Instruct-abliterated`, estimated ~17-20 GB VRAM) and hardcodes a machine-specific local `VLLM_VENV` path that must be updated before running on another host. Without it, fallback hardcoded tags are shown.
 
 ---
 
@@ -142,26 +168,28 @@ cp .env.example .env
 | `ACE_STEP_URL` | ACE-Step server URL | `http://localhost:8001` |
 | `LLM_URL` | vLLM server URL for tag generation | `http://localhost:8002` |
 
+> **Runtime note:** `.env.example` lists `GOOGLE_API_KEY` and `LLM_URL` (not `ACE_STEP_URL`). `server.py` reads `ACE_STEP_URL` and `LLM_URL` from process environment variables rather than parsing `.env`, binds all interfaces (`0.0.0.0`), and serves the working directory statically so `index.html` can fetch `.env` over HTTP to read `GOOGLE_API_KEY`. Run `server.py` only on trusted local networks.
+
 ---
 
 ## LoRA Training Guide
 
-The LoRA Studio lets you fine-tune ACE-Step's DiT decoder on your own audio to create custom sound adapters. Here's the complete workflow.
+The LoRA Studio provides a browser interface for fine-tuning an external ACE-Step DiT decoder on your own audio to create custom sound adapters.
 
 ### How LoRA Works
 
-LoRA (Low-Rank Adaptation) injects small trainable matrices into the model's attention layers (q/k/v/o projections) while keeping the base model frozen. This means:
+LoRA (Low-Rank Adaptation) injects small trainable matrices into the model's attention layers (q/k/v/o projections) while keeping the base model frozen during training:
 
-- **Tiny adapter files** (~5-20 MB vs 6+ GB base model)
-- **Fast training** (minutes to hours, not days)
-- **No base model modification** — load/unload adapters freely
-- **Stackable influence** — scale from 0% to 100% effect
+- **Small adapter files** (~5-20 MB estimated vs 6+ GB base model)
+- **Adapter-only training** (estimated minutes to hours rather than full base-model retraining; unbenchmarked in this repo)
+- **Frozen base weights during training** — load/unload adapters through ACE-Step's LoRA endpoints
+- **Scalable influence** — scale slider from 0% to 200% (`0.0` to `2.0`; `1.0` = 100% effect)
 
 ### Preparing Your Dataset
 
 **Supported formats:** `.wav`, `.mp3`, `.flac`, `.ogg`, `.opus`
 
-**Directory structure — just put audio files in a folder:**
+**Directory structure — put audio files in a folder:**
 
 ```
 my_dataset/
@@ -182,16 +210,16 @@ my_dataset/
   ```
 - **CSV metadata:** Place a CSV file in the directory with columns for `filename`, `bpm`, `keyscale`, `caption` to pre-fill metadata (avoids LLM auto-labeling for those fields)
 
-**Best practices:**
-- 5-50 audio files is a good range for LoRA training
-- Consistent style/genre across files produces more coherent adapters
+**Recommended starting guidelines:**
+- 5-50 audio files is a typical starting range for LoRA training
+- Consistent style/genre across files helps keep adapter outputs coherent
 - Files can be any length (up to 240 seconds; longer files are truncated)
 - Stereo or mono both work (mono is auto-duplicated to stereo)
 - 48kHz is native sample rate (others are resampled automatically)
 
 ### Step 1: Preprocessing
 
-Click **PREPROCESS** in the LoRA Studio after entering your audio directory path. This runs three stages:
+Click **PREPROCESS** in the LoRA Studio after entering your audio directory path. This runs three stages in the external ACE-Step backend:
 
 **1a. Scan** — Walks the directory tree, discovers audio files, loads companion lyrics/CSV metadata, calculates durations.
 
@@ -215,11 +243,11 @@ Click **PREPROCESS** in the LoRA Studio after entering your audio directory path
 4. Tokenize lyrics → `lyric_hidden_states` (lyric condition)
 5. Fuse conditions through the model encoder → `encoder_hidden_states`
 6. Build context latents from silence template → `context_latents`
-7. Save all tensors to a `.pt` file (~1-10 MB per sample)
+7. Save all tensors to a `.pt` file (~1-10 MB per sample, approximate)
 
 The tensor directory path auto-fills after preprocessing completes.
 
-**Why preprocess?** All the expensive VAE/text encoding is done once upfront. Training then loads pre-computed tensors directly — no VAE or text encoder needed during training, making each epoch very fast.
+**Why preprocess?** VAE and text encoding run once upfront so training loads pre-computed tensors directly without re-running the VAE or text encoder on each epoch.
 
 ### Step 2: Training
 
@@ -272,15 +300,15 @@ lora_output/
 2. Click an adapter to fill the path field
 3. Click **LOAD** — the status dot turns green
 4. Click **ON** to activate — dot turns cyan
-5. Adjust **SCALE** slider (0.0 = base model, 1.0 = full LoRA effect)
+5. Adjust **SCALE** slider (0.0 = base model, 1.0 = full LoRA effect; UI range 0.0-2.0)
 6. Generate audio as normal — your LoRA influences the output style
 
 **Controls:**
-- **ON/OFF** — Toggle LoRA without unloading (instant, uses PEFT enable/disable)
+- **ON/OFF** — Toggle LoRA without unloading (calls the backend's PEFT enable/disable toggle)
 - **SCALE** — Blend between base model and LoRA (useful for subtle influence)
-- **UNLOAD** — Fully restore the base model (frees LoRA memory)
+- **UNLOAD** — Request adapter unload in the ACE-Step backend (frees LoRA memory)
 
-You can load different adapters for different generation tasks. The base model is always preserved — unloading restores it exactly.
+You can load different adapters for different generation tasks. Unloading sends a `/v1/lora/unload` request to the external ACE-Step/PEFT backend; bit-for-bit base-model weight preservation depends on that backend and is not verified by this repository.
 
 ---
 
@@ -306,7 +334,7 @@ ACE-Step 1.5 (port 8001)
 └── 10 LoRA REST endpoints
 
 vLLM (port 8002)
-└── Qwen3-8B for tag generation
+└── Tag LLM for tag generation (Qwen3-8B family; start_llm.sh sets Huihui-Qwen3-VL-8B-Instruct-abliterated)
 ```
 
 ## Tech Stack
@@ -320,10 +348,12 @@ vLLM (port 8002)
 
 ## VRAM Requirements
 
+The figures below are approximate planning estimates and are not backed by committed GPU telemetry logs in this repository.
+
 | Component | VRAM | Required? | Notes |
 |-----------|------|-----------|-------|
 | ACE-Step 1.5 (DiT + VAE + 5Hz LM) | ~27 GB | Yes (for AI audio) | Core music generation |
-| Tag LLM (default: Qwen3-8B via vLLM) | ~17-20 GB | No | Fallback hardcoded tags work without it |
+| Tag LLM (default: Qwen3-8B family via vLLM; `Huihui-Qwen3-VL-8B-Instruct-abliterated` in `start_llm.sh`) | ~17-20 GB | No | Fallback hardcoded tags work without it |
 | LoRA Training | ~5-15 GB additional | No | Only during active training |
 | **Full stack** | **~50-60 GB** | | All services + training |
 
@@ -334,21 +364,21 @@ vLLM (port 8002)
 | **Sequencer only** (no AI) | 0 GB | Step sequencer, sound engine, 3D visuals — no GPU needed |
 | **ACE-Step only** | ~27 GB | AI audio generation + sequencer (no dynamic tags) |
 | **ACE-Step + small LLM** | ~30-35 GB | Full features with a lighter tag model (see below) |
-| **ACE-Step + 8B LLM** | ~45-50 GB | Full features with best tag quality |
+| **ACE-Step + 8B LLM** | ~45-50 GB | Full features with the default 8B tag model (tag quality unbenchmarked) |
 | **Everything + LoRA training** | ~55-65 GB | All features including fine-tuning |
 
 ### Using a Smaller Tag LLM
 
-The default 8B model gives the best tag quality but isn't required. You can swap it for a smaller model by editing `start_llm.sh`:
+The default 8B model is optional and its tag quality is not formally benchmarked against smaller models in this repository. You can swap it for a smaller model by editing `start_llm.sh`:
 
 ```bash
-# 3B model (~6-8 GB VRAM) — good quality, much lighter
+# 3B model (~6-8 GB VRAM) — lighter alternative
 MODEL="Qwen/Qwen2.5-3B-Instruct"
 
-# 1.5B model (~3-4 GB VRAM) — basic quality, minimal VRAM
+# 1.5B model (~3-4 GB VRAM) — lower VRAM option
 MODEL="Qwen/Qwen2.5-1.5B-Instruct"
 
-# 0.5B model (~1-2 GB VRAM) — lowest quality, near-zero overhead
+# 0.5B model (~1-2 GB VRAM) — minimal VRAM option
 MODEL="Qwen/Qwen2.5-0.5B-Instruct"
 ```
 
@@ -356,7 +386,7 @@ Or skip the tag LLM entirely — the app falls back to hardcoded genre tags when
 
 ## License
 
-MIT
+MIT (declared in this README; no standalone `LICENSE` file is currently committed in the repository root).
 
 ---
 
